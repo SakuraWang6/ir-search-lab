@@ -30,6 +30,7 @@ def answer(query, evidence, result, tools):
     ]
     prompt = tok.apply_chat_template(messages, add_generation_prompt=True, return_dict=False)
     pieces = []
+    step = None
     for step in stream_generate(model, tok, prompt=prompt, max_tokens=64, sampler=make_sampler(temp=0)):
         pieces.append(step.text)
     raw = "".join(pieces)
@@ -37,7 +38,8 @@ def answer(query, evidence, result, tools):
     tools.record_retrieval("extract_answer", {"max_tokens": 64, "temperature": 0},
                            {"raw": raw, "accepted_source": source},
                            [e["doc_id"] for e in evidence], (time.monotonic()-start)*1000)
-    result["usage"] = {"model_input_tokens": step.prompt_tokens,
-                       "model_output_tokens": step.generation_tokens}
+    result["usage"] = {"model_input_tokens": step.prompt_tokens if step else len(prompt),
+                       "model_output_tokens": step.generation_tokens if step else None,
+                       "token_notes": "MLX prompt and generation token counts." if step else "Empty MLX stream, output count unavailable."}
     if text:
         result.update(status="ok", answer=text)
