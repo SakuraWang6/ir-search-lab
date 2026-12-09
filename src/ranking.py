@@ -69,14 +69,16 @@ class Ranker:
         log.stage("passage_bm25", {"query":query}, {"hits":passages}, ids(passages), t)
         routes = [(1.,whole), (1.,passages)]
         components = []
-        if self.variant not in ("r0", "q1", "r1"):
+        if self.variant in ("p1", "p2"):
+            routes = [(1., passages)]
+        if self.variant not in ("r0", "q1", "r1", "p1"):
             queries = clauses(query)
             for part in queries:
                 t = time.monotonic()
                 hits = sparse.best(sparse.scores(part))
                 log.stage("clause_bm25", {"query":part}, {"hits":hits}, ids(hits), t)
                 components.append(prior(hits))
-                routes.append((1/len(queries), hits))
+                routes.append(((.5 if self.variant == "p2" else 1.)/len(queries), hits))
         dense_spans = {}
         if self.dense:
             t = time.monotonic()

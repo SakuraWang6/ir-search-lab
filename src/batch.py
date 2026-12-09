@@ -21,7 +21,7 @@ POLICY = load_policy(COURSE/"configs/default.json")
 LIMITS = POLICY["limits"]
 STUDENT = "mlx-community/Qwen2.5-1.5B-Instruct-4bit"
 TEACHER = "mlx-community/Qwen2.5-7B-Instruct-4bit"
-FIXED = ("r0","q1","q2","q3","r1","r2","r3","r4")
+FIXED = ("p1","p2","r0","q1","q2","q3","r1","r2","r3","r4")
 AGENTS = ("teacher","a0","a1")
 
 
@@ -77,6 +77,8 @@ def worker(conn, folder, variant, adapter):
                 docs, spans, scores = ranker.rank(q["question"],log)
                 quotes = ranker.evidence(docs, spans, scores, log)
                 answer = read_answer(q["question"], quotes, model, log)
+            if docs and not quotes:
+                raise ValueError("No eligible evidence for final ranking")
             usage = dict(tool_calls=log.calls, trace_events=log.count, tool_calls_complete=True,
                          model_input_tokens=log.input_tokens, model_output_tokens=log.output_tokens,
                          token_notes="Online unpadded encoder and full prompt inputs. Generated MLX tokens only for outputs.")
