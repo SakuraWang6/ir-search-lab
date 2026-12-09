@@ -69,7 +69,7 @@ class Ranker:
         log.stage("passage_bm25", {"query":query}, {"hits":passages}, ids(passages), t)
         routes = [(1.,whole), (1.,passages)]
         components = []
-        if self.variant not in ("q1", "r1"):
+        if self.variant not in ("r0", "q1", "r1"):
             queries = clauses(query)
             for part in queries:
                 t = time.monotonic()
@@ -86,7 +86,7 @@ class Ranker:
             dense_spans = {hit["doc_id"]:(hit["start"],hit["end"]) for hit in semantic}
             routes.append((1.,semantic))
         t = time.monotonic()
-        pool = whole if self.variant == "r1" else fuse(routes)
+        pool = whole if self.variant in ("r0","r1") else fuse(routes)
         log.stage("candidates", {"variant":self.variant, "k":60}, {"hits":pool}, ids(pool), t)
         top = pool[:50]
         base = prior(top)
