@@ -40,9 +40,9 @@ run verify_training "$py" tests/verify_training.py --a1 output/dev_a1
 dev p1
 dev p2
 run dense "$py" -m src.dense
-for m in q3 r2 r3 r4; do dev "$m"; done
+for m in p3 q3 r2 r3 r4; do dev "$m"; done
 dirs=()
-for m in r0 q1 q2 p1 p2 q3 r1 r2 r3 r4 a0 a1; do
+for m in r0 q1 q2 p1 p2 p3 q3 r1 r2 r3 r4 a0 a1; do
   dirs+=("output/dev_$m")
   run "verify_$m" "$py" tests/verify_experiments.py "output/dev_$m" --baseline output/dev_r0
 done
