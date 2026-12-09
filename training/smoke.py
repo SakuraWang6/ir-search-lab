@@ -10,7 +10,11 @@ from types import SimpleNamespace
 
 import mlx.core as mx
 from mlx_lm import generate, load
-from mlx_lm.lora import CONFIG_DEFAULTS, train_model
+import mlx.optimizers as optim
+from mlx_lm.lora import CONFIG_DEFAULTS
+from mlx_lm.tuner.trainer import TrainingArgs, train as fit, default_loss, evaluate
+from mlx_lm.tuner.datasets import CacheDataset
+from mlx_lm.tuner.utils import linear_to_lora_layers
 from mlx_lm.sample_utils import make_sampler
 from mlx_lm.tuner.callbacks import TrainingCallback
 from mlx_lm.tuner.datasets import ChatDataset
@@ -59,6 +63,11 @@ class History(TrainingCallback):
         self.validation.append(info)
 
 
+def completion_loss(model, batch, lengths):
+    # mlx-lm 0.32.2 uses an inclusive upper bound; real positions end at length-1.
+    return default_loss(model, batch, lengths - mx.array([0, 1]))
+
+
 def train():
     import numpy as np
     OUT.mkdir(parents=True, exist_ok=False)
@@ -86,7 +95,20 @@ def train():
         "lora_parameters": {"rank": 8, "dropout": 0., "scale": 2.}})
     history = History()
     start = time.monotonic()
-    train_model(args, model, train_set, valid_set, training_callback=history)
+    model.freeze()
+    linear_to_lora_layers(model, args.num_layers, args.lora_parameters)
+    ADAPTER.mkdir()
+    save("adapter/adapter_config.json", vars(args))
+    settings = TrainingArgs(batch_size=1, iters=20, steps_per_report=1, steps_per_eval=20,
+                            val_batches=5, steps_per_save=20, max_seq_length=2048,
+                            adapter_file=ADAPTER / "adapters.safetensors")
+    valid = CacheDataset(valid_set)
+    fit(model, optim.Adam(learning_rate=args.learning_rate), CacheDataset(train_set),
+        valid, args=settings, loss=completion_loss, training_callback=history)
+    final_loss = evaluate(model, valid, 1, 5, loss=completion_loss)
+    history.on_val_loss_report({"iteration": 20, "val_loss": final_loss})
+    if history.steps[-1]["trained_tokens"] != sum(c["supervised"] for c in checks[:20]):
+        raise ValueError("Supervision count differs from the unpadded targets")
     if len(history.steps) != 20 or not history.validation:
         raise ValueError("Incomplete training history")
     save("history.json", {"device": str(mx.default_device()), "seconds": time.monotonic()-start,
