@@ -76,3 +76,24 @@ ADAPTER=../adapter bash run.sh dev output/dev_a1 a1
 tests/test_dev_baseline.py 依赖第一阶段 output/dev_baseline，需先执行 bash run.sh dev output/dev_baseline baseline 才能运行全部 unittest。tests/verify_mlx.py 是第一阶段专用，不检查正式训练。多组串行续跑可用 experiments/complete.sh，它要求 q1、q2、r0、r1 与 train_teacher 已全部经过官方检查并使用约定的 output 路径。该脚本不运行测试集。
 
 每组 run_info.json 记录方法、模型与固定预算。results.jsonl 每题一行，traces/ 按原 ID 保存步骤。对照和案例分析以 dev 下的 per_query.csv 与实际引文为依据。最终测试命令见随附的冻结配置，测试集不作本地打分。
+
+## 冻结与复现
+
+本轮在 13 个完整验证组中按 Hit@10、EvidenceRecall@10、AnswerEM、较短平均耗时的顺序择优，选择 P3。具体方法与源码摘要见冻结文件。测试推理不加载教师模型、MiniLM 和 LoRA，A1 复现才需要适配器。P3 在原题段落 BM25、条件段落 BM25 均值、BGE 三路上采用 1、0.5、0.5 的权重，RRF 常数为 3。初始全文榜仅供诊断，不计入 P3。与固定检索组一样，前五篇各选一个词项得分最高的原文段落，使用相同的学生底座抽取答案。
+
+提交包解压后，从 code/ 按前述步骤安装依赖、预处理语料、准备模型和索引。可直接执行以下命令复现 P3。首次构建语义索引是耗时最长的离线操作。
+
+```bash
+bash run.sh dev output/dev_p3 p3
+bash run.sh test output/reproduction p3
+```
+
+作者仓库中的完整实验流程在所有 dev 结果核查完成后运行下列命令。重新冻结只能在没有 test_final 的新实验目录执行，禁止利用测试反馈重新选型。提交包中的汇总和适配器放在 code/ 外，不含所有 dev 逐题原始日志，因此不需要重跑下列交付工具即可复现最终方法。
+
+```bash
+.venv/bin/python -m experiments.freeze
+.venv/bin/python -m experiments.final_run
+.venv/bin/python -m experiments.package
+```
+
+正式训练 75 条监督中 45 条为弱探索、26 条新引入标注文档、4 条为有原文支持的短答案，没有合格 read 监督。内部留出的 8 条均为搜索动作。A0/A1 比较使用同一 Q2 后端，训练后的搜索次数从 0 增至 88，重复 40 次。新增 2 题命中，丢失 3 题，保留真实对照结果。A1 不作为冻结版本。所有本轮运行采用温度 0；不同实验存在 GPU 并发和热状态差异，耗时仅供参考。

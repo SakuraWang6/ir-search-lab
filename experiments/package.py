@@ -59,13 +59,15 @@ def package(target):
     with ZipFile(temporary,"w",compression=ZIP_DEFLATED,compresslevel=6) as z:
         for name,path in sorted(files.items()):
             data=path.read_bytes()
-            if not data or (name.startswith("code/") and b"/" + b"Users/" in data):
+            empty_allowed = name.endswith("/__init__.py") or name.startswith("test_final/traces/")
+            if (not data and not empty_allowed) or (name.startswith("code/") and b"/" + b"Users/" in data):
                 raise ValueError("Empty or nonportable source: "+name)
             manifest[name]=hashlib.sha256(data).hexdigest()
             z.writestr(name,data)
         z.writestr("SHA256.json",json.dumps(manifest,indent=2))
         z.writestr("复现说明.txt",f"""本包按要求暂不含实验报告，组长姓名留待填写。
-所有源码和依赖见 code，统计和逐题指标见 experiments，实际训练权重见 adapter，测试结果见 test_final。
+所有源码和依赖见 code，正式统计和逐题指标见 experiments，实际训练权重见 adapter，测试结果见 test_final。
+code/RESULTS.md 仅为早期预实验，最终选型见 experiments/frozen.json，完整对照见 experiments/comparison.json。
 复现方法为 {selected}。将教师提供的解压目录 IR_2026_Project 放在 code 旁边，进入 code，按 EXPERIMENTS.md 配置 Python 3.11 和本地模型。
 如复现 A1，请将 ADAPTER 设为 ../adapter。统一运行入口如下，输出目录需为新目录。
 ADAPTER=../adapter bash run.sh test output/reproduction {selected}
