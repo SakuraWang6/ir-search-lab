@@ -152,6 +152,29 @@ def build(max_shards=None):
                               tokens=model.last_tokens)), flush=True)
 
 
+class Reranker:
+    """MS MARCO cross-encoder logits, in the order of the original passage list."""
+
+    def __init__(self):
+        self.encoder = Bert("minilm")
+        self.query_tokenizer = Tokenizer.from_file(str(BASE / "minilm/tokenizer.json"))
+        self.encoder.tokenizer.enable_truncation(max_length=512, strategy="only_second")
+        self.last_tokens = 0
+
+    def score(self, query, passages):
+        self.last_tokens = 0
+        if not passages:
+            return []
+        # Leave room for evidence even for a pathological query. Preserve the
+        # exact input characters of ordinary questions and truncate only the passage.
+        tokens = self.query_tokenizer.encode(query, add_special_tokens=False)
+        if len(tokens) > 384:
+            query = query[:tokens.offsets[383][1]]
+        values = self.encoder.encode([(query, text) for text in passages])
+        self.last_tokens = self.encoder.last_tokens
+        return values.tolist()
+
+
 class Dense:
     """Exact cosine search, reducing all passages to each document's best window."""
 
