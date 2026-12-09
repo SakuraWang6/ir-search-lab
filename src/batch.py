@@ -129,12 +129,22 @@ def metadata(split, variant, adapter):
                 method_type="agent" if variant in AGENTS else "retrieval", model=";".join(models))
 
 
+def recover(trace):
+    """Only an interrupted final write may be partial. Preserve earlier events."""
+    raw = trace.read_bytes()
+    if raw and not raw.endswith(b"\n"):
+        trace.write_bytes(raw[:raw.rfind(b"\n")+1])
+    return read_jsonl(trace)
+
+
 def run(args):
     folder, variant, split = args.output, args.variant, args.split
     if variant == "teacher" and split != "train":
         raise ValueError("Teacher trajectories are train-only")
     if (variant == "a1") != bool(args.adapter):
         raise ValueError("Only A1 requires an adapter")
+    if args.limit is not None and args.limit <= 0:
+        raise ValueError("A pilot needs a positive limit")
     if split == "test" and args.limit:
         raise ValueError("Test requires the full split")
     questions = load_questions(COURSE/"datas"/f"{split}.jsonl")
@@ -143,6 +153,7 @@ def run(args):
     info = metadata(split,variant,args.adapter)
     if args.limit:
         info["mode"] = "demo"
+        info["limit"] = args.limit
     meta = folder / "run_info.json"
     results = folder / "results.jsonl"
     if args.resume:
@@ -163,6 +174,9 @@ def run(args):
         for q in questions[len(rows):]:
             if proc is None:
                 proc, conn = launch(folder,variant,args.adapter)
+            trace = folder/"traces"/(q["id"]+".jsonl")
+            trace.write_text("")
+            (folder/"episodes"/(q["id"]+".json")).unlink(missing_ok=True)
             t = time.monotonic()
             try:
                 conn.send(q)
@@ -176,9 +190,7 @@ def run(args):
             if kind != "result":
                 stop(proc,conn)
                 proc = None
-                trace = folder/"traces"/(q["id"]+".jsonl")
-                trace.touch()
-                events = read_jsonl(trace)
+                events = recover(trace)
                 print(row, file=sys.stderr, flush=True)
                 row = dict(id=q["id"], status=kind, answer="", doc_ids=[], evidence=[], error=row,
                            usage=dict(tool_calls=sum(e["event_type"]=="model_tool" for e in events),
