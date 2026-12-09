@@ -7,7 +7,7 @@ import random
 import sys
 from src.index import ROOT, tokenize
 from src.inference import compact
-from src.policy import parse
+from src.policy import parse, INSTRUCTIONS, MAX_CALLS
 
 COURSE = ROOT / ".local/course"
 sys.path.insert(0,str(COURSE))
@@ -59,6 +59,41 @@ def examples(episode, label, subset, reasons):
                "messages":step["messages"]+[{"role":"assistant","content":step["raw"]}]}
 
 
+def verify_history(question, row, episode, events):
+    """Check the exact history and observations before making any targets."""
+    if episode["final"] != row["doc_ids"] or episode["answer"] != row["answer"]:
+        raise ValueError("Episode/result mismatch")
+    steps = episode["steps"]
+    generated = [e["output"]["raw"] for e in events if e["tool"]=="generate"]
+    tools = [e for e in events if e["event_type"]=="model_tool"]
+    if generated != [s["raw"] for s in steps] or not 1 <= len(steps) <= MAX_CALLS+1:
+        raise ValueError("Missing or altered generation")
+    prefix = "Question: " + question + "\nInitial candidates: "
+    message = steps[0]["messages"][1]["content"]
+    if not message.startswith(prefix):
+        raise ValueError("Unexpected initial question")
+    candidates = json.loads(message[len(prefix):])
+    if [c["id"] for c in candidates] != episode["initial"][:4]:
+        raise ValueError("Candidate mismatch")
+    for c in candidates:
+        doc=(COURSE/"corpus/docs"/(c["id"]+".txt")).read_text(encoding="utf8")
+        if set(c)!={"id","snippet"} or not c["snippet"] or c["snippet"] not in doc:
+            raise ValueError("Initial observation does not match corpus")
+    history = [{"role":"system","content":INSTRUCTIONS},{"role":"user","content":message}]
+    for i,step in enumerate(steps):
+        if i == MAX_CALLS:
+            history[-1]["content"] += '\nNo more tools. Return {"finish":"exact answer"} or {"finish":"UNKNOWN"}.'
+        if step["messages"]!=history:
+            raise ValueError("Teacher context diverges from recorded observations")
+        if i < len(tools):
+            event = tools[i]
+            if (event["output"]!=step["observation"] or event["doc_ids"]!=step["returned"]
+                    or event["tool"]!=step["action"]):
+                raise ValueError("Unverified tool result")
+            history += [{"role":"assistant","content":step["raw"]},
+                        {"role":"user","content":"Tool observation: "+compact(event["output"])}]
+
+
 def curate(folder, output):
     meta = json.loads((folder/"run_info.json").read_text())
     if meta["split"]!="train" or meta["method"]!="ir-lab-teacher-v2" or meta["mode"]!="coursework":
@@ -69,6 +104,8 @@ def curate(folder, output):
     rows = read_jsonl(folder/"results.jsonl")
     if len(rows)!=100 or {r["id"] for r in rows}!=set(order):
         raise ValueError("Incomplete teacher collection")
+    by_id = {r["id"]: r for r in rows}
+    questions = {q["id"]:q["question"] for q in read_jsonl(COURSE/"datas/train.jsonl")}
     counters = {"train":Counter(),"valid":Counter()}
     stats = {"raw_episodes":len(rows), "actions":0, "missing_episodes":0, "groups":{}}
     output.mkdir(parents=True,exist_ok=False)
@@ -76,12 +113,13 @@ def curate(folder, output):
         selected = []
         for qid in qids:
             path = folder/"episodes"/(qid+".json")
-            if not path.exists():
+            if by_id[qid]["status"] not in {"ok","no_answer"} or not path.exists():
                 stats["missing_episodes"]+=1
                 continue
             episode=json.loads(path.read_text())
             if episode["id"]!=qid:
                 raise ValueError("Wrong trajectory ID")
+            verify_history(questions[qid],by_id[qid],episode,read_jsonl(folder/"traces"/(qid+".jsonl")))
             stats["actions"]+=len(episode["steps"])
             selected.extend(examples(episode, labels[qid], split, counters[split]))
         # Keep weak exploration targets only for IDs lacking any stronger signal.
