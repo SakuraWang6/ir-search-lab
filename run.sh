@@ -17,10 +17,10 @@ args=(--method-type retrieval)
 case "$mode" in
   baseline) ;;
   reader) args+=(--model-label mlx-community/Qwen2.5-1.5B-Instruct-4bit);;
-  p1|p2|r0|q1|q2|q3|r1|r2|r3|r4|teacher|a0|a1)
+  p1|p2|p3|r0|q1|q2|q3|r1|r2|r3|r4|teacher|a0|a1)
     if [[ ! -f .local/passages.jsonl ]]; then "$py" -m src.passages; fi
     if [[ ! -f .local/passages.sqlite ]]; then "$py" -m src.sparse; fi
-    case "$mode" in q3|r2|r3|r4) "$py" -m src.dense;; esac
+    case "$mode" in p3|q3|r2|r3|r4) "$py" -m src.dense;; esac
     shift 3
     if [[ "$mode" == a1 ]]; then
       set -- --adapter "${ADAPTER:-output/policy_fit/adapter}" "$@"

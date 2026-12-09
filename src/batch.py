@@ -21,7 +21,7 @@ POLICY = load_policy(COURSE/"configs/default.json")
 LIMITS = POLICY["limits"]
 STUDENT = "mlx-community/Qwen2.5-1.5B-Instruct-4bit"
 TEACHER = "mlx-community/Qwen2.5-7B-Instruct-4bit"
-FIXED = ("p1","p2","r0","q1","q2","q3","r1","r2","r3","r4")
+FIXED = ("p1","p2","p3","r0","q1","q2","q3","r1","r2","r3","r4")
 AGENTS = ("teacher","a0","a1")
 
 
@@ -120,7 +120,7 @@ def stop(proc, conn):
 
 def metadata(split, variant, adapter):
     models = [TEACHER if variant == "teacher" else STUDENT]
-    if variant in ("q3","r2","r3","r4"):
+    if variant in ("p3","q3","r2","r3","r4"):
         models.append("BAAI/bge-small-en-v1.5")
     if variant in ("r1","r2","r3"):
         models.append("cross-encoder/ms-marco-MiniLM-L6-v2")

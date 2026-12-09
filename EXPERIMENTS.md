@@ -26,7 +26,8 @@ uv pip install -r training/requirements-mac.txt
 ```bash
 mkdir -p output
 .venv/bin/python -m experiments.train_fusion
-for mode in r0 q1 q2 p1 p2 q3 r1 r2 r3 r4; do
+.venv/bin/python -m experiments.train_dense_fusion
+for mode in r0 q1 q2 p1 p2 p3 q3 r1 r2 r3 r4; do
   bash run.sh dev "output/dev_$mode" "$mode" || exit 1
 done
 ```
@@ -38,6 +39,7 @@ done
 | q2 | q1 加各子句榜单的均值 |
 | p1 | 仅段落整题 |
 | p2 | 段落整题加 0.5 倍子句均值，权重通过训练集确定 |
+| p3 | 从 P2 出发，BGE 权重为 0.5，RRF 常数 3，两者由训练集 20 组配置选出 |
 | q3 | q2 加 BGE 整题语义路 |
 | r1 | r0 前 50 篇用 MiniLM 重排 |
 | r2 | q3 前 50 篇用 MiniLM 重排 |

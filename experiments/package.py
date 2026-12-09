@@ -38,7 +38,7 @@ def collect():
         files["test_final/traces/"+path.name]=path
     for name in ("adapters.safetensors","adapter_config.json"):
         files["adapter/"+name]=OUT/"policy_fit/adapter"/name
-    for filename in ("frozen.json","comparison.json","recall.json","train_fusion.json",
+    for filename in ("frozen.json","comparison.json","recall.json","train_fusion.json","train_dense_fusion.json",
                      "policy_fit/summary.json","policy_data/summary.json","policy_fit/masks.json"):
         files["experiments/"+filename]=OUT/filename
     for path in (OUT/"policy_fit").glob("epoch_*/steps.json"):

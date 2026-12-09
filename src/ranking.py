@@ -25,8 +25,8 @@ def clauses(query):
     return distinct if len(distinct) > 1 else []
 
 
-def prior(hits):
-    return {hit["doc_id"]: 61/(60+i) for i,hit in enumerate(hits, 1)}
+def prior(hits, k=60):
+    return {hit["doc_id"]: (k+1)/(k+i) for i,hit in enumerate(hits, 1)}
 
 
 def ordered(scores, limit=100):
@@ -34,10 +34,10 @@ def ordered(scores, limit=100):
             for d in sorted(scores, key=lambda d: (-scores[d], d))[:limit]]
 
 
-def fuse(routes, limit=100):
+def fuse(routes, limit=100, k=60):
     scores = defaultdict(float)
     for weight, hits in routes:
-        for d, p in prior(hits).items():
+        for d, p in prior(hits,k).items():
             scores[d] += weight * p
     return ordered(scores, limit)
 
@@ -51,7 +51,7 @@ class Ranker:
         self.variant = variant
         self.sparse = Sparse()
         self.dense = self.cross = None
-        if variant in ("q3", "r2", "r3", "r4"):
+        if variant in ("p3", "q3", "r2", "r3", "r4"):
             from .dense import Dense
             self.dense = Dense()
         if variant in ("r1", "r2", "r3"):
@@ -69,7 +69,7 @@ class Ranker:
         log.stage("passage_bm25", {"query":query}, {"hits":passages}, ids(passages), t)
         routes = [(1.,whole), (1.,passages)]
         components = []
-        if self.variant in ("p1", "p2"):
+        if self.variant in ("p1", "p2", "p3"):
             routes = [(1., passages)]
         if self.variant not in ("r0", "q1", "r1", "p1"):
             queries = clauses(query)
@@ -78,7 +78,7 @@ class Ranker:
                 hits = sparse.best(sparse.scores(part))
                 log.stage("clause_bm25", {"query":part}, {"hits":hits}, ids(hits), t)
                 components.append(prior(hits))
-                routes.append(((.5 if self.variant == "p2" else 1.)/len(queries), hits))
+                routes.append(((.5 if self.variant in ("p2","p3") else 1.)/len(queries), hits))
         dense_spans = {}
         if self.dense:
             t = time.monotonic()
@@ -86,10 +86,11 @@ class Ranker:
             log.encoder(self.dense)
             log.stage("bge", {"query":query}, {"hits":semantic}, ids(semantic), t)
             dense_spans = {hit["doc_id"]:(hit["start"],hit["end"]) for hit in semantic}
-            routes.append((1.,semantic))
+            routes.append((.5 if self.variant=="p3" else 1.,semantic))
         t = time.monotonic()
-        pool = whole if self.variant in ("r0","r1") else fuse(routes)
-        log.stage("candidates", {"variant":self.variant, "k":60}, {"hits":pool}, ids(pool), t)
+        k = 3 if self.variant=="p3" else 60
+        pool = whole if self.variant in ("r0","r1") else fuse(routes, k=k)
+        log.stage("candidates", {"variant":self.variant, "k":k}, {"hits":pool}, ids(pool), t)
         top = pool[:50]
         base = prior(top)
         spans = {}

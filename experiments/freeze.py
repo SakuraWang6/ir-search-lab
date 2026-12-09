@@ -5,7 +5,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "output"
-VARIANTS = "r0 q1 q2 p1 p2 q3 r1 r2 r3 r4 a0 a1".split()
+VARIANTS = "r0 q1 q2 p1 p2 p3 q3 r1 r2 r3 r4 a0 a1".split()
 
 
 def signature(path):
