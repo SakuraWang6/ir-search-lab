@@ -48,7 +48,7 @@ class Trace:
                 raise ValueError("Model tool budget exceeded")
             self.calls += 1
         event = dict(id=self.qid, seq=self.count+1, event_type=kind, tool=name, arguments=args,
-                     output=output, doc_ids=docs, error=None, output_chars=chars,
+                     output=output, doc_ids=docs, error=output.get("error") if isinstance(output,dict) else None, output_chars=chars,
                      elapsed_ms=round((time.monotonic()-start)*1000, 4))
         with self.path.open("a", encoding="utf8") as stream:
             stream.write(compact(event)+"\n")

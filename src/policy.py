@@ -107,9 +107,9 @@ def rollout(query, ranker, model, log, folder):
         weights = {d:1/(4+i) for i,d in enumerate(docs,1)}
         for hits in searches:
             for i,d in enumerate(ids(hits),1):
-                weights[d] = weights.get(d,0) + .6/len(searches)/(4+i)
+                weights[d] = weights.get(d,0) + 1.0/len(searches)/(4+i)
         docs = sorted(weights, key=lambda d:(-weights[d],d))[:10]
-    log.stage("agent_fusion", {"expansions":len(searches), "k":4, "weight":.6},
+    log.stage("agent_fusion", {"expansions":len(searches), "k":4, "weight":1.0},
               {"doc_ids":docs}, docs, t)
     # Locate a literal supporting window before limiting citations. Never change the ranking.
     t = time.monotonic()
