@@ -1,0 +1,8 @@
+{
+  "config.json": "5306850897b0d83ee63f9d2b904654c2bbe38dca",
+  "generation_config.json": "e4f1d3193e99a3e5d7047edf56e93a6e933fa31b",
+  "model.safetensors": "1d212560a5b1c36186787fdae19f11f20fecfc29bef91522e12a8e0d118f4545",
+  "model.safetensors.index.json": "4e6abbfe2270e93da445f0febea962439e595b7c",
+  "tokenizer.json": "be75606093db2094d7cd20f3c2f385c212750648bd6ea4fb2bf507a6a4c55506",
+  "tokenizer_config.json": "9158804bfff9329ed49a867d691553315871282d"
+}
