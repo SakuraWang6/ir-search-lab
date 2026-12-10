@@ -41,3 +41,22 @@ export HF_HUB_OFFLINE=1 OMP_NUM_THREADS=3
 可运行 experiments.p3_diagnosis、experiments.graph_diagnosis 定位原始漏题及图排序增益。后者可加 --traces-only 免去特征重算。experiments.context_rank、experiments.stack_support、experiments.semantic_links 为替代排序对照，不是默认依赖。
 
 附加 7B 实验需要本地教师模型和完整 dev_bridge_gold 逐题轨迹。在空实验目录运行 experiments.judge_list，再运行 experiments.fusion_graph --judge。前者只接收问题和候选文档，不接收标签，后者在预测完成后读取 dev 标签。原始选择和耗时在 output/list_judgments.jsonl。该文件用于离线比较，不能作为新问题的在线输入。
+
+## 语义近邻版本
+
+推荐的完整验证流程为下列命令。包内提供已训练的 bridge.joblib、semantic_links.joblib，首次复算只需重建两张轻量关系图。semantic_links.build 从现成 BGE 分片计算文档均值和首段表示，每路各取 48 个近邻。它不读取任何问题和标签。首次使用须先按前文完成文档编码。
+
+```bash
+.venv/bin/python -m experiments.links
+.venv/bin/python -c 'from experiments.semantic_links import build; build()'
+.venv/bin/python -m experiments.validate_graph semantic_pair_10 output/repro_semantic --reader
+```
+
+若从头训练，在前述 bridge 训练之后执行下列两条。semantic_pair_10 以等权 RRF 融合 bridge 主路与语义近邻增强的排序器，常数为 10；后者取按问题平衡的预测和弱证据预测的几何平均。此处的 10 是融合常数，和最终返回 10 篇文档分别设置。
+
+```bash
+.venv/bin/python -m experiments.semantic_links
+.venv/bin/python -m experiments.semantic_fusion
+```
+
+如需重放 7B 投票，再运行 .venv/bin/python -m experiments.semantic_fusion --judge。带 vote 后缀的方案保留前 10−配额 个结果，在固定的主路前 25 篇中取 7B 建议，重复时用原排序补齐。在线入口形如 semantic_pair_10_vote3。原始投票只用于离线对照。开发包中的 output/optimization_summary.json 区分实际运行结果与离线重排。请使用新目录重跑，保留已有实验输出。
