@@ -1,10 +1,23 @@
 """One-shot dev retrieval ablation. Save raw searches before scoring any predictions.
 
-HF_HUB_OFFLINE=1 .venv/bin/python -m experiments.one_search --model tuned
-HF_HUB_OFFLINE=1 .venv/bin/python -m experiments.one_search --model base
+From the repository root, after train_teacher, dev_a0, dev_a1 and dev_p3:
+export HF_HUB_OFFLINE=1
+.venv/bin/python -m training.one_search
+.venv/bin/python -m training.fit_policy output/one_search_data output/one_search_fit --epochs 2
+.venv/bin/python -m experiments.one_search --model tuned
+.venv/bin/python -m experiments.one_search --model base
 .venv/bin/python -m experiments.one_search --score
 
-This is a ranking experiment, not a course submission with answers or quotes.
+Follow-up ablation after STOP collapse:
+.venv/bin/python -m training.positive_search
+.venv/bin/python -m training.fit_policy output/positive_search_data output/positive_search_fit --epochs 2
+.venv/bin/python -m experiments.one_search --model positive
+.venv/bin/python -m experiments.one_search --score-positive
+
+This is an exploratory dev ranking experiment. The validation loss for the
+positive-only model covers just six held-out searches, so it cannot be compared
+directly to the ten-example held-out loss of the mixed model. Look at paired
+dev results for the same prompt and ranking rule. No answers or quotes are made.
 """
 import argparse
 from collections import Counter
@@ -17,7 +30,7 @@ from src.sparse import Sparse
 from training.one_search import DATA, OUT, prompt, read
 from .policy_recovery import compare, labels_for, read_run, rerank
 
-FIT = OUT / "one_search_fit"
+FITS = {"tuned": OUT / "one_search_fit", "positive": OUT / "positive_search_fit"}
 QUOTA = 4
 
 
@@ -42,10 +55,11 @@ def generate(mode):
     folder = OUT / f"one_search_{mode}"
     adapter = None
     digest = None
-    if mode == "tuned":
-        adapter = str(FIT / "adapter")
-        digest = hashlib.sha256((FIT / "adapter/adapters.safetensors").read_bytes()).hexdigest()
-        if digest != json.loads((FIT / "summary.json").read_text())["sha256"]:
+    if mode in FITS:
+        fit = FITS[mode]
+        adapter = str(fit / "adapter")
+        digest = hashlib.sha256((fit / "adapter/adapters.safetensors").read_bytes()).hexdigest()
+        if digest != json.loads((fit / "summary.json").read_text())["sha256"]:
             raise ValueError("Adapter hash differs from the chosen checkpoint")
     model = Generator("model", adapter)
     sparse = Sparse()
@@ -65,14 +79,15 @@ def generate(mode):
                 print(mode, i, flush=True)
 
 
-def score():
+def score(positive=False):
     a0, q2, _, _ = read_run("dev", "a0")
     a1, _, x1, _ = read_run("dev", "a1")
     p3, _, _, _ = read_run("dev", "p3")
     predictions = {"original_a0": (q2, a0), "original_a1": (q2, a1)}
     stats = {}
     expansions = {"old_a1": x1}
-    for mode in ("base", "tuned"):
+    modes = ("base", "tuned", "positive") if positive else ("base", "tuned")
+    for mode in modes:
         records = read(OUT / f"one_search_{mode}/expansions.jsonl")
         if len(records) != 50 or {r["id"] for r in records} != set(q2):
             raise ValueError("Expected all fifty dev queries")
@@ -91,10 +106,12 @@ def score():
     labels = labels_for("dev", q2)
     scores = {name: compare(old, new, labels) for name, (old, new) in predictions.items()}
     for name in ("q2", "p3"):
-        scores[f"{name}_tuned_vs_base"] = compare(predictions[f"{name}_base"][1],
-                                                 predictions[f"{name}_tuned"][1], labels)
+        for mode in modes[1:]:
+            scores[f"{name}_{mode}_vs_base"] = compare(predictions[f"{name}_base"][1],
+                                                       predictions[f"{name}_{mode}"][1], labels)
     report = dict(scope="dev ranking only", fixed_quota=QUOTA, usage=stats, metrics=scores)
-    (OUT / "one_search_comparison.json").write_text(json.dumps(report, indent=2)+"\n")
+    filename = "positive_search_comparison.json" if positive else "one_search_comparison.json"
+    (OUT / filename).write_text(json.dumps(report, indent=2)+"\n")
     print(stats)
     for name, m in scores.items():
         print(name, m["hits"], round(m["evidence_recall_at_10"], 5),
@@ -104,10 +121,11 @@ def score():
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     group = parser.add_mutually_exclusive_group(required=True)
-    group.add_argument("--model", choices=["base", "tuned"])
+    group.add_argument("--model", choices=["base", "tuned", "positive"])
     group.add_argument("--score", action="store_true")
+    group.add_argument("--score-positive", action="store_true")
     args = parser.parse_args()
-    if args.score:
-        score()
+    if args.score or args.score_positive:
+        score(args.score_positive)
     else:
         generate(args.model)
