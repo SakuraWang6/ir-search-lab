@@ -195,6 +195,16 @@ def train():
             predictions = {i:list(dict.fromkeys(v[:10-quota]+citations[i][:quota]+v+citations[i]))
                            for i,v in base.items()}
             summary[f'{tag}_quota{quota}'] = evaluate(base,predictions,truth)
+    # Additional exploratory checks are separate from protected-prefix options.
+    for w in (.25,.5,1.):
+        prediction = {}
+        for i,seeds in base.items():
+            votes = {d:1/(rank+10) for rank,d in enumerate(seeds,1)}
+            for rank,item in enumerate(records['base'][i],1):
+                d = item['doc_id']
+                votes[d] = votes.get(d,0)+w/(rank+10)
+            prediction[i] = sorted(votes,key=lambda d:-votes[d])[:100]
+        summary[f'base_rrf_{w}'] = evaluate(base,prediction,truth)
     (folder/'train_citation.json').write_text(json.dumps(summary,indent=2))
     for name,m in summary.items():
         print(name,m)
