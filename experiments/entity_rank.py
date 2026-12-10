@@ -106,12 +106,22 @@ class EntityRank:
         return [self.docs[i] for i in np.argsort(-scores, kind="stable")[:limit]]
 
 
+def top_ten(scores):
+    """Order the selected items stably, including ties at the cutoff."""
+    if len(scores) <= 10:
+        return np.argsort(-scores, kind="stable")
+    cutoff = np.partition(scores, -10)[-10]
+    best = np.flatnonzero(scores > cutoff)
+    ties = np.flatnonzero(scores == cutoff)[:10-len(best)]
+    return np.r_[best[np.argsort(-scores[best], kind="stable")], ties]
+
+
 def measure(rank, rows, features, config):
     predictions = {}
     for row, data in zip(rows, features):
         scores = rank.score(data, config)
-        top = np.argpartition(-scores, 10)[:10]
-        predictions[row["id"]] = [rank.docs[i] for i in top[np.argsort(-scores[top])]]
+        top = top_ten(scores)
+        predictions[row["id"]] = [rank.docs[i] for i in top]
     return predictions
 
 
@@ -127,14 +137,23 @@ def evaluate(predictions, labels):
     return hits, ev/len(labels)
 
 
+def cache_features(rank, rows, split):
+    matrix = np.stack([rank.features(q["question"]) for q in rows])
+    path = ROOT/".local"/f"entity_{split}.npy"
+    np.save(path, matrix)
+    path.with_suffix(".json").write_text(json.dumps({
+        "questions": [q["id"] for q in rows], "docs": rank.docs,
+    }))
+    return matrix
+
+
 def run():
     start = time.monotonic()
     rank = EntityRank()
     print("index", time.monotonic()-start, "edges", len(rank.edge), flush=True)
     data = CORPUS.parent/"datas"
     train = records(data/"train.jsonl")
-    features = [rank.features(q["question"]) for q in train]
-    np.save(ROOT/".local/entity_train.npy", np.array(features))
+    features = cache_features(rank, train, "train")
     print("train features", time.monotonic()-start, flush=True)
     labels = records(data/"train_labels.jsonl")
     grid = product((0, .3, .8), (0, .1), (0, .25, .6), (0, .05, .1),
@@ -146,8 +165,7 @@ def run():
     metrics, config = max(table, key=lambda r: r[0])
     print("train", metrics, config, "plain", table[0], flush=True)
     dev = records(data/"dev.jsonl")
-    features = [rank.features(q["question"]) for q in dev]
-    np.save(ROOT/".local/entity_dev.npy", np.array(features))
+    features = cache_features(rank, dev, "dev")
     predictions = measure(rank, dev, features, config)
     dev_metrics = evaluate(predictions, records(data/"dev_labels.jsonl"))
     result = dict(config=config, train=metrics, train_grid=table, dev=dev_metrics,
