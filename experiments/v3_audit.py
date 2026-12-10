@@ -32,7 +32,7 @@ def audit():
     if len(current)!=50 or [r['id'] for r in current]!=[r['id'] for r in previous]:
         raise ValueError('Query sets do not match')
     truth = {r['id']:r for r in rows(ROOT/'.local/course/datas/dev_labels.jsonl')}
-    buckets = ('previous','graph','hop','point','pre_vote','locked')
+    buckets = ('previous','graph','hop','citation','point','pre_vote','locked')
     predictions = {m:{} for m in buckets}
     details = []
     paired = Counter()
@@ -42,6 +42,7 @@ def audit():
         graph = events['graph_fusion']['doc_ids']
         point = events['qwen3_rerank']
         hop = events['iterative_search']
+        hop['citations'] = [r['doc_id'] for r in events['citation_search']['paths']]
         votes = events['fixed_list_judge']['chosen']
         if final(graph,votes)[:10]!=before['doc_ids']:
             raise ValueError('Anchor has drifted')
@@ -53,7 +54,7 @@ def audit():
         if ranked[:10]!=after['doc_ids']:
             raise ValueError('Staged reconstruction mismatch')
         for name,docs in zip(buckets,[before['doc_ids'],graph,
-                fuse(graph,hop,point,'hop'),fuse(graph,hop,point,'point'),pre,ranked],strict=True):
+                fuse(graph,hop,point,'hop'),fuse(graph,hop,point,'cite_only'),fuse(graph,hop,point,'point'),pre,ranked],strict=True):
             predictions[name][i] = docs
         gold = set(truth[i]['gold_doc_ids'])
         old = bool(gold.intersection(before['doc_ids']))

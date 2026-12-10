@@ -1,7 +1,7 @@
 """Small train-only choice set. Do not select a second time on dev."""
 import numpy as np
 
-CONFIGS = ('anchor','hop','point','rrf_light','rrf_equal','hop_light','hop_equal','reserve','hop_reserve')
+CONFIGS = ('anchor','hop','point','rrf_light','rrf_equal','hop_light','hop_equal','reserve','hop_reserve','cite_light','cite_equal','cite_only')
 
 
 def order(row):
@@ -21,6 +21,10 @@ def fuse(base,hop,row,method):
     if method=='hop':
         return list(dict.fromkeys(base[:8]+(support[0][:2] if support else [])+base))
     weights = [(1.,base),(.45 if method.endswith('light') else 1.,point)]
+    if method.startswith('cite_'):
+        weights = [(1.,base),(1.,hop.get('citations',[]))]
+        if method!='cite_only':
+            weights.append((.45 if method=='cite_light' else 1.,point))
     if method.startswith('hop_'):
         weights.extend((.35/(i+1),ranking) for i,ranking in enumerate(support))
     scores = {}

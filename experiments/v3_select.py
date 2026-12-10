@@ -11,7 +11,7 @@ from src.index import ROOT
 LOCK = OUT/'frozen.json'
 # Direct replacement and single-signal runs are diagnostics. The challenger
 # must retain graph retrieval and incorporate both expanded candidates and Qwen.
-CHALLENGERS = ('rrf_light','rrf_equal','hop_light','hop_equal','reserve','hop_reserve','calibrated')
+CHALLENGERS = ('rrf_light','rrf_equal','hop_light','hop_equal','reserve','hop_reserve','cite_light','cite_equal','calibrated')
 
 
 def signatures():
@@ -20,6 +20,7 @@ def signatures():
               ROOT/'output/semantic_links.joblib',ROOT/'output/list_judgments.jsonl']
     paths += [ROOT/'.local/course/datas'/f for f in ('train.jsonl','train_labels.jsonl')]
     paths += [ROOT/'.local/course/corpus/documents.jsonl']
+    paths += [ROOT/'.local/citation_links_v2.json',OUT/'train_citation_trace.json']
     paths += [OUT/f for f in ('train_base.json','train_hop.json','train_rerank.jsonl','folds.json')]
     return {str(p.relative_to(ROOT)): hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(paths)}
 
@@ -60,6 +61,9 @@ def select():
         if (r['docs']!=candidates(base[i],hop[i]) or len(r['docs'])!=len(r['logits'])
                 or not np.isfinite(r['logits']).all()):
             raise ValueError('Stale pointwise run')
+    citations = json.loads((OUT/'train_citation_trace.json').read_text())['base']
+    for i,h in hop.items():
+        h['citations'] = [r['doc_id'] for r in citations[i]]
     predictions = {m:{i:fuse(base[i],hop[i],point[i],m) for i in base} for m in CONFIGS}
     truth = {r['id']:r for r in map(json.loads,(ROOT/'.local/course/datas/train_labels.jsonl').read_text().splitlines())}
     # Per-iteration hits have a unique rank even for repeated terms.

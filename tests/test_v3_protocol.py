@@ -74,6 +74,7 @@ class LockChecks(unittest.TestCase):
         (out/"folds.json").write_text(json.dumps(self.folds))
         (out/"train_base.json").write_text(json.dumps(dict.fromkeys(self.ids,DOCS)))
         (out/"train_hop.json").write_text(json.dumps(dict.fromkeys(self.ids,HOPS)))
+        (out/"train_citation_trace.json").write_text(json.dumps({"base":dict.fromkeys(self.ids,[])}))
         self.scored = [dict(id=i,**SCORED) for i in self.ids]
         write_rows(out/"train_rerank.jsonl",self.scored)
         write_rows(data/"train_labels.jsonl",[dict(id=i,gold_doc_ids=["d0"],
@@ -162,6 +163,7 @@ class ValidationChecks(unittest.TestCase):
         stack.enter_context(patch.multiple(run,ROOT=root,FOLDER=self.folder,rows=self.load,
             check=self.check,GraphRun=lambda name: SimpleNamespace(rank=rank,evidence=evidence),
             HopSearch=lambda:SimpleNamespace(search=hop,history=HOPS["history"]),
+            CitationHop=lambda:SimpleNamespace(search=lambda *_:[],history=[]),
             Reranker=lambda:SimpleNamespace(score=score),Generator=lambda name:None,
             read_answer=answer,subprocess=SimpleNamespace(run=self.proc),
             time=SimpleNamespace(monotonic=lambda:clock[0])))

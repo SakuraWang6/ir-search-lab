@@ -6,6 +6,7 @@ import time
 
 from experiments.clues import rows
 from experiments.hop_search import HopSearch
+from experiments.citation_hop import CitationHop
 from experiments.judge_list import parse
 from experiments.v3_fusion import final, fuse
 from experiments.v3_rerank import Reranker, candidates
@@ -35,6 +36,7 @@ def run(resume=False):
         raise ValueError('Incomplete 7B run')
     engine = GraphRun('semantic_joint_30')
     hop = HopSearch()
+    citation = CitationHop()
     point = Reranker()
     reader = Generator('model')
     info = dict(POLICY, split='dev',method='ir-v3-'+selected,mode='coursework',
@@ -69,6 +71,10 @@ def run(resume=False):
         pool = candidates(base,expanded)
         visited = list(dict.fromkeys(pool+[d for stage_ in hop.history for d in stage_['hits']]))
         log.stage('iterative_search',dict(seeds=base[:10]),expanded,visited,t)
+        t = time.monotonic()
+        expanded['citations'] = citation.search(question,base)
+        log.stage('citation_search',dict(seeds=base[:20]),dict(paths=citation.history),
+                  expanded['citations'],t)
         t = time.monotonic()
         scored = point.score(question,pool)
         log.input_tokens += scored['logical_tokens']
