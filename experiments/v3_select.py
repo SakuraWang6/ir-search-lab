@@ -5,12 +5,13 @@ import numpy as np
 from experiments.v3_oof import OUT
 from experiments.v3_rerank import candidates
 from experiments.v3_fusion import CONFIGS, fuse
+from experiments.v3_calibrate import crossfit
 from src.index import ROOT
 
 LOCK = OUT/'frozen.json'
 # Direct replacement and single-signal runs are diagnostics. The challenger
 # must retain graph retrieval and incorporate both expanded candidates and Qwen.
-CHALLENGERS = ('rrf_light','rrf_equal','hop_light','hop_equal','reserve','hop_reserve')
+CHALLENGERS = ('rrf_light','rrf_equal','hop_light','hop_equal','reserve','hop_reserve','calibrated')
 
 
 def signatures():
@@ -61,17 +62,24 @@ def select():
             raise ValueError('Stale pointwise run')
     predictions = {m:{i:fuse(base[i],hop[i],point[i],m) for i in base} for m in CONFIGS}
     truth = {r['id']:r for r in map(json.loads,(ROOT/'.local/course/datas/train_labels.jsonl').read_text().splitlines())}
+    # Per-iteration hits have a unique rank even for repeated terms.
+    unique = {i:dict(history=[dict(hits=list(dict.fromkeys(s['hits']))) for s in h['history']])
+              for i,h in hop.items()}
+    predictions['calibrated'],weights = crossfit(folds,base,unique,point,truth)
     stats = {m:measure(p,truth) for m,p in predictions.items()}
     selected = max(CHALLENGERS,key=lambda m:key(stats[m]))
-    result = dict(split='train',selected=selected,diagnostics=stats,
+    result = dict(calibration=weights,split='train',selected=selected,diagnostics=stats,
                   selection='max hit10+hit7, then hit10, then evidence recall. 7B vote quota fixed at 3.',
                   code_and_inputs=signatures())
     with LOCK.open('x') as f:
         json.dump(result,f,indent=2)
+    LOCK.with_suffix('.sha256').write_text(hashlib.sha256(LOCK.read_bytes()).hexdigest())
     print(selected,stats)
 
 
 def check():
+    if hashlib.sha256(LOCK.read_bytes()).hexdigest()!=LOCK.with_suffix('.sha256').read_text():
+        raise ValueError('Frozen configuration changed')
     config = json.loads(LOCK.read_text())
     if (config['split']!='train' or config['selected'] not in CHALLENGERS
             or config['selected']!=max(CHALLENGERS,key=lambda m:key(config['diagnostics'][m]))

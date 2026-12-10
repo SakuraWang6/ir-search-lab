@@ -74,7 +74,11 @@ def run(resume=False):
         log.input_tokens += scored['logical_tokens']
         log.stage('qwen3_rerank',dict(model=REPO),scored,pool,t)
         t = time.monotonic()
-        anchor = fuse(base,expanded,scored,selected)
+        if selected=='calibrated':
+            from experiments.v3_calibrate import rank
+            anchor = rank(json.loads((OUT/'frozen.json').read_text())['calibration'],base,expanded,scored)
+        else:
+            anchor = fuse(base,expanded,scored,selected)
         docs = final(anchor,chosen)[:10]
         log.input_tokens += vote['input_tokens']
         log.output_tokens += vote['output_tokens']
