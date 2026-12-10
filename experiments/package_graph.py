@@ -7,12 +7,12 @@ from zipfile import ZipFile, ZIP_DEFLATED
 
 from experiments.freeze import ROOT, OUT, sources
 
-RUNS = ['dev_bridge_gold','dev_fusion_pair_30','dev_semantic_reader']
+RUNS = ['dev_bridge_gold','dev_fusion_pair_30','dev_semantic_reader','dev_semantic_voted']
 ARTIFACTS = ['bridge','balanced','context_rank','stack_support','semantic_links']
 STATS = ['p3_diagnosis','graph_diagnosis','entity_rank','entity_genre','entity_walk',
          'entity_tune','learn_rank','fusion_graph','semantic_fusion','policy_recovery',
          'one_search_comparison','positive_search_comparison','consensus_policy',
-         'fusion_judged','semantic_judged','optimization_summary']
+         'cross_check','fusion_judged','semantic_judged','optimization_summary']
 FITS = ['one_search_fit','positive_search_fit']
 
 

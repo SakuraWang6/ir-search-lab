@@ -53,7 +53,8 @@ def main():
     baseline = {i:r['doc_ids'] for i,r in rows('dev_p3/results.jsonl').items()}
     results = {}
     for folder,source in [('dev_bridge_gold','bridge'),('dev_fusion_pair_30','fusion_graph'),
-                          ('dev_semantic_reader','semantic_fusion')]:
+                          ('dev_semantic_reader','semantic_fusion'),
+                          ('dev_semantic_voted','semantic_judged')]:
         stats = read(folder+'/metrics.json')
         raw = rows(folder+'/results.jsonl')
         pred = read(source+'.json')['predictions']

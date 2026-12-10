@@ -29,3 +29,23 @@ class FusionChecks(unittest.TestCase):
             predictions(left,right,{'q':{'candidates':docs[1:26],'chosen':[1]}})
         with self.assertRaises(ValueError):
             predictions(left,right,{'q':{'candidates':docs[:25],'chosen':[30]}})
+
+
+class StagedChecks(unittest.TestCase):
+    def test_staged_vote_requires_the_same_order_and_raw_choice(self):
+        from experiments.verify_votes import rerank
+        docs = [str(i) for i in range(30)]
+        vote = dict(candidates=docs[:25],raw='13, 2, 25',chosen=['12','1','24'],elapsed=1)
+        self.assertEqual(rerank(docs,vote,docs),docs[:7]+['12','24','7'])
+        with self.assertRaises(ValueError):
+            rerank(docs,vote,docs[::-1])
+        with self.assertRaises(ValueError):
+            rerank(docs,dict(vote,raw='1, 2, 3'),docs)
+
+    def test_secondary_document_graph_has_no_self_votes(self):
+        import numpy as np
+        from experiments.semantic_links import neighbors
+        docs = np.eye(8,dtype='f')
+        ids, strength = neighbors(docs,3)
+        self.assertFalse(np.any(ids==np.arange(len(docs))[:,None]))
+        self.assertTrue(np.all(strength>=0))

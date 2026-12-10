@@ -60,3 +60,15 @@ export HF_HUB_OFFLINE=1 OMP_NUM_THREADS=3
 ```
 
 如需重放 7B 投票，再运行 .venv/bin/python -m experiments.semantic_fusion --judge。带 vote 后缀的方案保留前 10−配额 个结果，在固定的主路前 25 篇中取 7B 建议，重复时用原排序补齐。在线入口形如 semantic_pair_10_vote3。原始投票只用于离线对照。开发包中的 output/optimization_summary.json 区分实际运行结果与离线重排。请使用新目录重跑，保留已有实验输出。
+
+## 7B 复核版
+
+本轮最高命中配置为 semantic_joint_30_vote3。主路前 25 篇先由本地 Qwen2.5-7B 根据标题、站点和候选片段推荐 5 篇。另一张榜用三个语义图分类器分数的几何平均与主路做常数 30 的 RRF。保留融合前 7 篇，先加入 7B 推荐的前三篇，再按原排序补齐重复的空位。最后取前 5 篇的相关原文交给 1.5B 阅读器，答案必须出现在引用里。完整在线入口如下，需按 EXPERIMENTS.md 备好两个本地生成模型。
+
+```bash
+.venv/bin/python -m experiments.validate_graph semantic_joint_30_vote3 output/repro_voted --reader
+```
+
+本轮 dev_semantic_voted 采用分阶段实测。先由 experiments.judge_list 逐题运行 7B，再由 experiments.verify_votes 重算图排序，核对每题主路前 25 篇与之前的 7B 输入完全一致，重新解析模型原输出，然后重新抽取证据和生成答案。每题耗时与 token 均计入单独测量的 7B 开销，不代表单进程墙钟时间。指定新目录运行上面的在线命令无需任何 dev 轨迹、问题缓存或预存投票。不能将分阶段投票记录用于新题。不同运行的硬件负载、并发和温度有差异。
+
+output/cross_check.json 另对照了先后两种接入 MiniLM 的方案。额外重排并未提高最佳命中，因此默认不启用。运行复现包中的测试需要原始课程脚本及按 README.md 生成的 output/dev_baseline。完整开发过程及 Git 提交仍保存在原仓库。
