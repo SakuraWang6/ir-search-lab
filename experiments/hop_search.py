@@ -158,6 +158,24 @@ def train():
         def hits(k):
             return sum(bool(set(doc[:k])&set(truth[i]['gold_doc_ids'])) for i,doc in run.items())
         print(key,[hits(k) for k in (1,5,10,50,100,200)])
+    # Fixed-quota diagnostics on train only, after all prediction files exist.
+    for depth in (0,1):
+        for quota in range(6):
+            hits = added = lost = 0
+            recall = 0.
+            for i,base in seeds.items():
+                history = runs[i]['history']
+                expansion = history[depth]['hits'] if depth < len(history) else []
+                docs = set(list(dict.fromkeys(base[:10-quota]+expansion[:quota]+base))[:10])
+                goal = set(truth[i]['gold_doc_ids'])
+                ev = set(truth[i]['evidence_doc_ids'])
+                before,after = bool(goal & set(base[:10])),bool(goal & docs)
+                hits += after
+                added += after and not before
+                lost += before and not after
+                recall += len(docs & ev)/len(ev)
+            print(dict(hop=depth+1,quota=quota,hits=hits,added=added,lost=lost,
+                       recall=recall/len(seeds)))
 
 
 if __name__ == '__main__':
