@@ -45,17 +45,24 @@ class Features:
         values += [hybrid,ranks(hybrid),hybrid*prior]
         # Apply the same selection to both splits, without injecting positives.
         pool = np.unique(np.concatenate([np.argsort(-s,kind='stable')[:200]
-                                        for s in (base, hybrid, semantic, passage, g, values[-5])]))
+                                        for s in (base, hybrid, semantic, passage, g, strength/(.1+self.sim.sum(1)))]))
         return np.stack(values,axis=1)[pool].astype('f'), pool, base[pool], hybrid[pool]*prior[pool]
 
 
 def dataset(f, split):
-    ent = np.load(ROOT/f'.local/entity_{split}.npy')
+    questions = rows(split)
+    path = ROOT/f'.local/entity_{split}.npy'
+    expected = {'questions': [q['id'] for q in questions], 'docs': list(f.docs)}
+    if json.loads(path.with_suffix('.json').read_text()) != expected:
+        raise ValueError('Invalid entity feature order')
+    ent = np.load(path)
     return [(q['id'], *f.transform(np.load(CACHE/f"{split}_{q['id']}.npy"),e))
-            for q,e in zip(rows(split),ent,strict=True)]
+            for q,e in zip(questions,ent,strict=True)]
 
 
 def labels(split):
+    if split not in ('train','dev'):
+        raise ValueError('Train or validation labels only')
     return {r['id']:r for r in map(json.loads,(DATA/f'{split}_labels.jsonl').read_text().splitlines())}
 
 
