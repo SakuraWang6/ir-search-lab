@@ -35,7 +35,12 @@ class GraphRun:
             self.walk = EntityWalk(self.entity)
         else:
             import joblib
-            if method.startswith('fusion_'):
+            if method.startswith('semantic_'):
+                from experiments.semantic_links import Semantic
+                self.f = Semantic()
+                self.models, _ = joblib.load(ROOT/'output/bridge.joblib')
+                self.secondary = joblib.load(ROOT/'output/semantic_links.joblib')
+            elif method.startswith('fusion_'):
                 from experiments.balanced import Balanced
                 self.f = Balanced()
                 self.models, _ = joblib.load(ROOT/'output/bridge.joblib')
@@ -66,7 +71,7 @@ class GraphRun:
             ids = self.docs[idx].tolist()
             log.stage(name,{'parts':parts(query)},dict(doc_ids=ids,scores=values[idx].tolist()),ids,start)
             start = time.monotonic()
-        if self.method.startswith('fusion_'):
+        if self.method.startswith(('fusion_','semantic_')):
             from experiments.balanced import score
             _,aux,k = self.method.split('_')
             data,pool,_,_ = self.f.prepare(query,x,entity)
