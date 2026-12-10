@@ -23,13 +23,24 @@ from src.inference import Generator, read_answer
 class GraphRun:
     def __init__(self, method):
         self.index = ClueIndex()
+        method, _, vote = method.partition('_vote')
         self.method = method
+        self.quota = int(vote or 0)
+        self.judge = None
+        if self.quota:
+            from experiments.judge_list import ListJudge
+            self.judge = ListJudge()
         if method == 'walk':
             self.entity = EntityRank()
             self.walk = EntityWalk(self.entity)
         else:
             import joblib
-            if method.startswith('context_'):
+            if method.startswith('fusion_'):
+                from experiments.balanced import Balanced
+                self.f = Balanced()
+                self.models, _ = joblib.load(ROOT/'output/bridge.joblib')
+                self.secondary = joblib.load(ROOT/'output/balanced.joblib')
+            elif method.startswith('context_'):
                 from experiments.context_rank import Context, score
                 self.f = Context()
                 self.scorer = score
@@ -55,6 +66,16 @@ class GraphRun:
             ids = self.docs[idx].tolist()
             log.stage(name,{'parts':parts(query)},dict(doc_ids=ids,scores=values[idx].tolist()),ids,start)
             start = time.monotonic()
+        if self.method.startswith('fusion_'):
+            from experiments.balanced import score
+            _,aux,k = self.method.split('_')
+            data,pool,_,_ = self.f.prepare(query,x,entity)
+            primary = self.models[0]
+            left = primary.predict_proba(data[:,:primary.n_features_in_])[:,1]
+            right = score(self.secondary,data)[aux]
+            def ordered(values):
+                return self.docs[pool[np.argsort(-values,kind='stable')[:100]]].tolist()
+            return self.merge(query,ordered(left),ordered(right),int(k),log,start)
         if self.method == 'walk':
             values = self.walk.features(x,entity)[5]
             pool = np.arange(len(values))
@@ -66,6 +87,21 @@ class GraphRun:
         ids = self.docs[pool[idx]].tolist()
         log.stage('graph_ranking',dict(method=self.method,pool=len(pool)),
                   dict(doc_ids=ids,scores=values[idx].tolist()),ids,start)
+        if self.judge:
+            return self.merge(query,ids,[],10,log,time.monotonic())
+        return ids[:10]
+
+    def merge(self,query,anchor,secondary,k,log,start):
+        from experiments.fusion_graph import combine, promote
+        ids = combine(anchor,secondary,k)
+        log.stage('graph_fusion',dict(k=k),dict(primary=anchor,secondary=secondary,doc_ids=ids),
+                  list(dict.fromkeys(anchor+secondary)),start)
+        if self.judge:
+            raw,chosen = self.judge.choose(query,anchor[:25],log)
+            start = time.monotonic()
+            ids = promote(ids,chosen,self.quota)
+            log.stage('promote',dict(quota=self.quota,candidates=anchor[:25]),
+                      dict(raw=raw,chosen=chosen,doc_ids=ids[:10]),ids[:10],start)
         return ids[:10]
 
     def evidence(self,query,docs,log):
@@ -94,6 +130,8 @@ def run(method,folder,reader):
     models = ['BAAI/bge-small-en-v1.5']
     if method != 'walk':
         models.append('scikit-learn-1.6.1/'+method)
+    if '_vote' in method:
+        models.append('mlx-community/Qwen2.5-7B-Instruct-4bit')
     if reader:
         models.append('mlx-community/Qwen2.5-1.5B-Instruct-4bit')
     info = dict(POLICY,split='dev',method='ir-graph-'+method,mode='coursework',
